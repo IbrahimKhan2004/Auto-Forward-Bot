@@ -2,6 +2,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 import asyncio
+from collections import deque
 from pyrogram import filters
 from pyrogram.errors import FloodWait
 from bot import channelforward
@@ -10,6 +11,7 @@ from config import Config
 # Queue to hold (message_id, message, destination_channel_id)
 # We store message_id explicitly for sorting.
 message_queue = []
+processed_files = deque(maxlen=5000)
 worker_busy = False
 
 async def worker():
@@ -66,7 +68,15 @@ async def forward(client, message):
             from_channel, to_channel = channel_pair.split(":")
 
             if message.chat.id == int(from_channel):
+                if message.forward_from_chat and message.forward_from_chat.id == int(to_channel):
+                    continue
+
                 if message.video or message.sticker:
+                    media = message.video or message.sticker
+                    if (media.file_unique_id, to_channel) in processed_files:
+                        continue
+                    processed_files.append((media.file_unique_id, to_channel))
+
                     # Append to queue
                     # structure: (message_id, message_object, destination_id)
                     message_queue.append((message.id, message, to_channel))
